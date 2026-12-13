@@ -2,12 +2,16 @@ import { DEFAULT_SOUND, MAX_SEGMENT_SEC, MIN_SEGMENT_SEC, SOUND_KEY, STORAGE_KEY
 import { CARD_CONTROLS } from "../constants/cardControls";
 
 const GLOBAL_TIMER_KEY = "tasky:global-timer";
+const GLOBAL_TIMER_PRESETS_KEY = "tasky:global-timer-presets";
 const DEFAULT_GLOBAL_TIMER = { durationSec: 600, remainingMs: 600_000, endsAt: null };
+
+export const isGlobalTimerDuration = (seconds) =>
+  Number.isInteger(seconds) && seconds >= MIN_SEGMENT_SEC && seconds <= MAX_SEGMENT_SEC;
 
 export function loadGlobalTimer() {
   try {
     const timer = JSON.parse(localStorage.getItem(GLOBAL_TIMER_KEY));
-    if (timer && Number.isInteger(timer.durationSec) && timer.durationSec >= MIN_SEGMENT_SEC && timer.durationSec <= MAX_SEGMENT_SEC
+    if (timer && isGlobalTimerDuration(timer.durationSec)
       && Number.isFinite(timer.remainingMs) && timer.remainingMs >= 0 && timer.remainingMs <= timer.durationSec * 1000
       && (timer.endsAt === null || (Number.isFinite(timer.endsAt) && timer.endsAt > 0))) return timer;
   } catch { /* Fall back to the default duration. */ }
@@ -17,6 +21,20 @@ export function loadGlobalTimer() {
 export function saveGlobalTimer(timer) {
   try { localStorage.setItem(GLOBAL_TIMER_KEY, JSON.stringify(timer)); }
   catch { /* The timer still works for this session. */ }
+}
+
+export function loadGlobalTimerPresets() {
+  try {
+    const presets = JSON.parse(localStorage.getItem(GLOBAL_TIMER_PRESETS_KEY));
+    if (Array.isArray(presets)) return presets.filter((preset) =>
+      typeof preset?.id === "string" && typeof preset.name === "string" && preset.name.trim() && isGlobalTimerDuration(preset.durationSec));
+  } catch { /* Start with an empty list if storage is unavailable. */ }
+  return [];
+}
+
+export function saveGlobalTimerPresets(presets) {
+  try { localStorage.setItem(GLOBAL_TIMER_PRESETS_KEY, JSON.stringify(presets)); }
+  catch { /* Presets are still available for this session. */ }
 }
 
 export function loadPinnedControls() {

@@ -154,6 +154,46 @@ test("the global timer sets, pauses, resumes after reload, and chimes without ad
   }
 });
 
+test("global timer presets save the typed duration, quick load, and stay deleted after refresh", async () => {
+  const open = () => tap(document.querySelector('button[title="Global timer"]'));
+  const panel = () => document.querySelector('section[aria-label="Global timer controls"]');
+  const display = () => document.querySelector('[data-global-timer-display]').textContent;
+  const enter = async (field, value) => act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(field, value);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const save = async (duration, name = "") => {
+    await enter(panel().querySelector("input"), duration);
+    await tap(button("Save preset", panel()));
+    await enter(panel().querySelector('input[maxlength="48"]'), name);
+    await tap(button("Save", panel()));
+  };
+  const reload = async () => {
+    await act(async () => root.unmount());
+    root = createRoot(document.getElementById("root"));
+    await act(async () => root.render(React.createElement(App)));
+    await open();
+  };
+  await open();
+  await save("25m", "Focus");
+  await save("5:00");
+  assert.equal(display(), "10:00", "saving a preset does not replace the current timer");
+  await reload();
+  await tap(button("Load preset Focus, 25:00", panel()));
+  assert.equal(display(), "25:00");
+  await tap(button("Start", panel()));
+  assert.equal(button("Load preset 5:00, 5:00", panel()).disabled, true);
+  await tap(button("Pause", panel()));
+  await tap(button("Load preset 5:00, 5:00", panel()));
+  assert.equal(display(), "5:00");
+  assert.ok(button("Start", panel()), "loading a preset does not start it");
+  await tap(button("Delete preset 5:00, 5:00", panel()));
+  await reload();
+  assert.equal(button("Load preset 5:00, 5:00", panel()), undefined);
+  assert.ok(button("Load preset Focus, 25:00", panel()));
+  assert.equal(display(), "5:00", "deleting a preset does not change the loaded timer");
+});
+
 for (const method of ["Return", "keyboard Done/blur", "Save"]) {
   test(`${method} saves exactly one named task without leaving a blank task behind`, async () => {
     await add("  Make breakfast  ");

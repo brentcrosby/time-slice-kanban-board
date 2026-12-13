@@ -1,11 +1,13 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { Clock, Pause, Play, RotateCcw } from "lucide-react";
-import { MAX_SEGMENT_SEC, MIN_SEGMENT_SEC } from "../constants";
-import { loadGlobalTimer, saveGlobalTimer } from "../utils/storage";
+import { isGlobalTimerDuration, loadGlobalTimer, loadGlobalTimerPresets, saveGlobalTimer, saveGlobalTimerPresets } from "../utils/storage";
+import { uid } from "../utils/misc";
 import { parseDurationToSeconds, secsToHMS } from "../utils/time";
+import { GlobalTimerPresets } from "./GlobalTimerPresets";
 
 export function GlobalTimer({ palette, onComplete }) {
   const [timer, setTimer] = useState(loadGlobalTimer);
+  const [presets, setPresets] = useState(loadGlobalTimerPresets);
   const [now, setNow] = useState(Date.now);
   const [open, setOpen] = useState(false);
   const [duration, setDuration] = useState("");
@@ -23,6 +25,7 @@ export function GlobalTimer({ palette, onComplete }) {
 
   useEffect(() => { completion.current = onComplete; }, [onComplete]);
   useEffect(() => saveGlobalTimer(timer), [timer]);
+  useEffect(() => saveGlobalTimerPresets(presets), [presets]);
   useEffect(() => {
     if (!running) return;
     const check = () => {
@@ -74,17 +77,35 @@ export function GlobalTimer({ palette, onComplete }) {
     }
   };
 
-  const setLimit = (event) => {
-    event.preventDefault();
+  const readDuration = () => {
     const secondsOnly = duration.trim().match(/^(\d+)\s*(?:s|secs?|seconds?)$/i);
     const seconds = secondsOnly ? Number(secondsOnly[1]) : parseDurationToSeconds(duration);
-    if (!Number.isFinite(seconds) || seconds < MIN_SEGMENT_SEC || seconds > MAX_SEGMENT_SEC) {
+    if (!isGlobalTimerDuration(seconds)) {
       setError("Enter a duration between 5 seconds and 24 hours.");
-      return;
+      return null;
     }
+    return seconds;
+  };
+
+  const loadDuration = (seconds) => {
     setTimer({ durationSec: seconds, remainingMs: seconds * 1000, endsAt: null });
     setDuration(secsToHMS(seconds));
     setError("");
+  };
+
+  const setLimit = (event) => {
+    event.preventDefault();
+    const seconds = readDuration();
+    if (seconds != null) loadDuration(seconds);
+  };
+
+  const savePreset = (name) => {
+    const seconds = readDuration();
+    if (seconds == null) return false;
+    const preset = { id: uid(), name: name.trim() || secsToHMS(seconds), durationSec: seconds };
+    setPresets((current) => [...current, preset]);
+    setError("");
+    return true;
   };
 
   const border = { borderColor: palette.border };
@@ -103,7 +124,7 @@ export function GlobalTimer({ palette, onComplete }) {
     </button>
     <span aria-live="polite" className="sr-only">{finished ? "Global timer finished" : ""}</span>
     {open && <section id={panelId} aria-label="Global timer controls"
-      className="absolute right-3 top-full mt-2 w-72 max-w-[calc(100vw-1.5rem)] space-y-3 rounded-xl border p-3 shadow-lg sm:right-4"
+      className="absolute right-3 top-full mt-2 max-h-[calc(100dvh-7rem)] w-72 max-w-[calc(100vw-1.5rem)] space-y-3 overflow-y-auto rounded-xl border p-3 shadow-lg sm:right-4"
       style={{ ...border, color: palette.text, backgroundColor: palette.surface }}>
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-sm font-semibold">Global timer</h2>
@@ -123,6 +144,9 @@ export function GlobalTimer({ palette, onComplete }) {
         <button type="submit" className={buttonClass} style={border}>Set</button>
       </form>
       {error && <p role="alert" className="text-xs" style={{ color: palette.dangerText }}>{error}</p>}
+      <GlobalTimerPresets presets={presets} running={running} palette={palette} onSave={savePreset}
+        onLoad={(preset) => { if (!running) loadDuration(preset.durationSec); }}
+        onDelete={(id) => setPresets((current) => current.filter((preset) => preset.id !== id))} />
     </section>}
   </div>;
 }
