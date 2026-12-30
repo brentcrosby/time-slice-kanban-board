@@ -77,7 +77,7 @@ export function trackBoardWork(previous, nextCards, now = Date.now()) {
   for (const card of previousCards.values()) {
     if (currentIds.has(card.id) || archivedIds.has(card.id) || !card.workLog?.sessions.length) continue;
     const stopped = trackCardWork(card, { ...card, stopwatch: null, subtasks: [] }, now);
-    // Keep a small history record when a task is deleted or its column cleared.
+    // Retain the work log for undo when a task is deleted or its column cleared.
     archivedCards.push({ id: card.id, title: card.title, group: card.group || null,
       activityOnly: true, deletedAt: now, workLog: stopped.workLog });
   }
@@ -136,7 +136,7 @@ export function dailyActivity(cards, now = Date.now()) {
   ensureDay(now);
   const seen = new Set();
   for (const card of cards) {
-    if (seen.has(card.id)) continue;
+    if (card.activityOnly || seen.has(card.id)) continue;
     seen.add(card.id);
     for (const [index, session] of (card.workLog?.sessions || []).entries()) {
       let start = session.start;
@@ -148,7 +148,7 @@ export function dailyActivity(cards, now = Date.now()) {
         const day = ensureDay(start);
         const slice = [start, Math.min(end, day.end)];
         if (!day.tasks.has(card.id)) day.tasks.set(card.id, { id: card.id, title: card.title, group: card.group,
-          completed: Boolean(card.completedAt), deleted: Boolean(card.activityOnly), running: false, intervals: [], sessions: [] });
+          completed: Boolean(card.completedAt), running: false, intervals: [], sessions: [] });
         const task = day.tasks.get(card.id);
         task.intervals.push(slice);
         task.sessions.push({ ...session, index, subtaskTitle });

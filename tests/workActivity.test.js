@@ -86,13 +86,17 @@ test("latest sessions are trimmed across days and zero-length sessions are remov
   assert.equal(days[1].seconds, 1800);
 });
 
-test("reset, removal, deletion and archival preserve activity; copies do not inherit it", () => {
+test("deletion hides activity until undo, while stopwatch removal and archival keep it visible", () => {
   const running = trackCardWork(null, resumeTaskStopwatch({ id: "a", title: "Work" }, base), base);
   const cleared = trackCardWork(running, { ...running, stopwatch: null }, base + hour);
   assert.equal(today([cleared]).seconds, 3600);
   const deleted = trackBoardWork({ cardsByCol: { todo: [], doing: [running], done: [] }, archivedCards: [] }, { todo: [], doing: [], done: [] }, base + hour);
   assert.equal(deleted.archivedCards[0].activityOnly, true);
-  assert.equal(today(deleted.archivedCards).seconds, 3600);
+  assert.equal(today(deleted.archivedCards).seconds, 0);
+  assert.deepEqual(today(deleted.archivedCards).tasks, []);
+  const restoredByUndo = restoreWorkBoard(deleted,
+    { cardsByCol: { todo: [cleared], doing: [], done: [] }, archivedCards: [] }, base + 2 * hour);
+  assert.equal(today(restoredByUndo.cardsByCol.todo).seconds, 3600);
   const archived = { ...pauseTask(running, base + hour), archivedAt: base + hour, completedAt: base + hour };
   assert.equal(today([archived]).seconds, 3600);
   assert.equal(copyTask(archived, "todo", "new", base + 2 * hour).workLog, undefined);
@@ -109,7 +113,7 @@ test("history survives persistence and duplicate card IDs cannot double-count ta
 });
 
 
-test("undo preserves work after the snapshot and keeps history when undo removes a task", () => {
+test("undo preserves work after the snapshot and hides the history of tasks it removes", () => {
   const snapshot = { cardsByCol: { todo: [{ id: "a", title: "Before" }], doing: [], done: [] }, archivedCards: [] };
   const task = card("a", base, base + hour);
   const current = { cardsByCol: { todo: [], doing: [task], done: [] }, archivedCards: [] };
@@ -118,7 +122,7 @@ test("undo preserves work after the snapshot and keeps history when undo removes
   assert.equal(today(undo.cardsByCol.todo).seconds, 3600);
   const removed = restoreWorkBoard(current, { cardsByCol: { todo: [], doing: [], done: [] }, archivedCards: [] }, base + 2 * hour);
   assert.equal(removed.archivedCards[0].activityOnly, true);
-  assert.equal(today(removed.archivedCards).seconds, 3600);
+  assert.equal(today(removed.archivedCards).seconds, 0);
 });
 
 test("adding elapsed time to a new Done task records a session ending now", () => {

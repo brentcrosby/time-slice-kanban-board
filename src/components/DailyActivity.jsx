@@ -80,7 +80,7 @@ export function DailyActivity({ cards, palette, onLogWork, onEditWork }) {
           return <article key={task.id} className="space-y-1.5" aria-label={`${task.title}, ${formatWorkTime(task.seconds)} worked`}>
             <div className="flex items-start justify-between gap-3 text-sm">
               <div className="min-w-0"><h5 className="break-words font-medium">{task.title}</h5>
-                <p className="text-xs" style={{ color: palette.subtext }}>{task.running ? "Running" : task.deleted ? "Deleted task" : task.completed ? "Completed" : "In progress"}</p>
+                <p className="text-xs" style={{ color: palette.subtext }}>{task.running ? "Running" : task.completed ? "Completed" : "In progress"}</p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <span className="tabular-nums" style={{ color: palette.subtext }}>{formatWorkTime(task.seconds)}</span>
