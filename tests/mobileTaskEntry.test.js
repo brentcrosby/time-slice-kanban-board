@@ -910,12 +910,12 @@ test("daily activity records unfinished overlapping tasks, corrections, deletion
     await tap(button("Edit elapsed time, 2:00:00", cards()[1]));
     await act(async () => {
       const field = document.querySelector('input[aria-label="Edit elapsed time"]');
-      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(field, "0:30:00");
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(field, "1:30:00");
       field.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => document.querySelector('input[aria-label="Edit elapsed time"]').dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
     await tap(button("View archive"));
-    assert.equal(document.querySelector('[data-testid="daily-work-total"]').textContent, "2h 0m", "Writing's remaining 30 minutes overlap Research");
+    assert.equal(document.querySelector('[data-testid="daily-work-total"]').textContent, "2h 30m", "the corrected Writing session partly overlaps Research");
     await closeArchive();
     await tap(button("Options for Writing"));
     await tap(button("Delete task"));
@@ -926,7 +926,7 @@ test("daily activity records unfinished overlapping tasks, corrections, deletion
     await tap(button("Archive completed tasks"));
     await tap(button("View archive"));
     assert.equal(document.querySelector('[data-testid="daily-work-total"]').textContent, "2h 0m");
-    assert.match(document.querySelector('section[aria-label="Daily activity"]').textContent, /Deleted task/);
+    assert.deepEqual([...document.querySelectorAll('section[aria-label="Daily activity"] article h5')].map((node) => node.textContent), ["Research"]);
     await tap(button("Completed tasks (1)"));
     assert.match(document.querySelector('[role="dialog"]').textContent, /Research/);
     assert.doesNotMatch(document.querySelector('[role="dialog"]').textContent, /Writing/);
@@ -937,7 +937,8 @@ test("daily activity records unfinished overlapping tasks, corrections, deletion
     root = createRoot(document.getElementById("root"));
     await act(async () => root.render(React.createElement(App)));
     await tap(button("View archive"));
-    assert.equal(document.querySelector('[data-testid="daily-work-total"]').textContent, "2h 0m", "history survives reload");
+    assert.equal(document.querySelector('[data-testid="daily-work-total"]').textContent, "2h 0m", "deleted time stays excluded after reload");
+    assert.deepEqual([...document.querySelectorAll('section[aria-label="Daily activity"] article h5')].map((node) => node.textContent), ["Research"]);
   } finally { Date.now = realNow; }
 });
 
