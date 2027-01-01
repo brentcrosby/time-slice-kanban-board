@@ -79,6 +79,7 @@ export function dropTasks(board, ids, destination, index = null, autoStart = fal
 export function copyTask(card, destination, newId, now = Date.now()) {
   const copy = JSON.parse(JSON.stringify(pauseTask(card, now)));
   delete copy.workLog;
+  delete copy.recurrence;
   return {
     ...copy, id: newId, createdAt: now, isDraft: false,
     completedAt: destination === "done" ? now : null, archivedAt: null,

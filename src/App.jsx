@@ -6,6 +6,7 @@ import { Card } from "./components/Card";
 import { HelpModal } from "./components/HelpModal";
 import { Modal } from "./components/Modal";
 import { EditCardModal } from "./components/EditCardModal";
+import { RepeatTaskModal } from "./components/RepeatTaskModal";
 import { SettingsModal } from "./components/SettingsModal";
 import { ArchiveModal } from "./components/ArchiveModal";
 import { DEFAULT_COLUMNS, MIN_SEGMENT_SEC } from "./constants";
@@ -15,6 +16,7 @@ import { correctWorkTime } from "./utils/workActivity";
 import { addWorkSession, createLoggedTask, editWorkSession, matchesWorkSession, validateWorkSession } from "./utils/manualWork";
 import { loadAutoArchiveDone, saveAutoArchiveDone } from "./utils/storage";
 import { useNowTicker } from "./hooks/useNowTicker";
+import { setTaskRepeat } from "./utils/recurringTasks";
 import { clamp, uid } from "./utils/misc";
 import {
   coerceSegmentDurations,
@@ -67,6 +69,7 @@ export default function KanbanTimerBoard() {
   const [editCard, setEditCard] = useState(null); // { colId, card }
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [confirmColumnClear, setConfirmColumnClear] = useState(null); // { colId, name }
+  const [repeatCardId, setRepeatCardId] = useState(null);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -812,6 +815,17 @@ export default function KanbanTimerBoard() {
     [updateCard]
   );
 
+  const changeRepeat = (cardId, recurrence) => {
+    const seriesId = uid();
+    const update = (card) => card.id === cardId ? setTaskRepeat(card, recurrence, seriesId) : card;
+    replaceBoard((board) => ({
+      ...board,
+      cardsByCol: Object.fromEntries(Object.entries(board.cardsByCol).map(([column, cards]) => [column, cards.map(update)])),
+      archivedCards: board.archivedCards.map(update),
+    }));
+  };
+  const repeatCard = repeatCardId && [...Object.values(cardsByCol).flat(), ...archivedCards].find((card) => card.id === repeatCardId && !card.activityOnly);
+
   const removeCard = (colId, cardId) => {
     updateCardsState(
       (prev) => {
@@ -834,9 +848,13 @@ export default function KanbanTimerBoard() {
     historyRef.current.push(cloneBoardState({ cardsByCol, archivedCards }));
     if (historyRef.current.length > HISTORY_LIMIT) historyRef.current.shift();
     futureRef.current = [];
-    setCardsByCol((prev) => ({ ...prev, done: [] }));
     const now = Date.now();
-    setArchivedCards((prev) => [...completed.map((card) => ({ ...pauseTask(card, now), archivedAt: now })), ...prev]);
+    replaceBoard((board) => {
+      const completed = board.cardsByCol.done.filter((card) => !card.isDraft && card.title?.trim());
+      const ids = new Set(completed.map((card) => card.id));
+      return { ...board, cardsByCol: { ...board.cardsByCol, done: board.cardsByCol.done.filter((card) => !ids.has(card.id)) },
+        archivedCards: [...completed.map((card) => ({ ...pauseTask(card, now), archivedAt: now })), ...board.archivedCards.filter((card) => !ids.has(card.id))] };
+    });
     removeChimeSources(completed.map((card) => card.id));
   };
 
@@ -846,8 +864,11 @@ export default function KanbanTimerBoard() {
     historyRef.current.push(cloneBoardState({ cardsByCol, archivedCards }));
     if (historyRef.current.length > HISTORY_LIMIT) historyRef.current.shift();
     futureRef.current = [];
-    setCardsByCol((prev) => ({ ...prev, done: [...(prev.done || []), { ...card, archivedAt: null, doneSince: Date.now() }] }));
-    setArchivedCards((prev) => prev.filter((item) => item.id !== cardId));
+    const now = Date.now();
+    replaceBoard((board) => ({
+      ...board, cardsByCol: { ...board.cardsByCol, done: [...board.cardsByCol.done, { ...card, archivedAt: null, doneSince: now }] },
+      archivedCards: board.archivedCards.filter((item) => item.id !== cardId),
+    }));
   };
 
   const logPastWork = ({ taskId, title, start, end }) => {
@@ -1299,6 +1320,7 @@ export default function KanbanTimerBoard() {
                     onReset={() => resetTimer(col.id, card)}
                     onRemove={() => removeCard(col.id, card.id)}
                     onEdit={() => setEditCard({ colId: col.id, card })}
+                    onEditRepeat={() => setRepeatCardId(card.id)}
                     onSetSegments={(segments) => setCardSegments(col.id, card, segments)}
                     onClearTimer={() => clearCardTimer(col.id, card.id)}
                     onStartStopwatch={() => startStopwatch(col.id, card)}
@@ -1340,9 +1362,10 @@ export default function KanbanTimerBoard() {
           card={(cardsByCol[editCard.colId] || []).find((card) => card.id === editCard.card.id) || editCard.card}
           onClose={() => setEditCard(null)}
           onSave={(patch) => {
-            const { dueDate, dueTime, dueTimeExplicit, ...otherChanges } = patch;
+            const { dueDate, dueTime, dueTimeExplicit, recurrence, ...otherChanges } = patch;
+            const seriesId = uid();
             updateCard(editCard.colId, editCard.card.id, (current) =>
-              applyDueDate({ ...current, ...otherChanges }, dueDate, dueTime, dueTimeExplicit)
+              applyDueDate(setTaskRepeat({ ...current, ...otherChanges }, recurrence, seriesId), dueDate, dueTime, dueTimeExplicit)
             );
             setEditCard(null);
           }}
@@ -1350,11 +1373,17 @@ export default function KanbanTimerBoard() {
         />
       )}
 
+      {repeatCard && (
+        <RepeatTaskModal card={repeatCard} palette={palette} onClose={() => setRepeatCardId(null)}
+          onSave={(recurrence) => { changeRepeat(repeatCard.id, recurrence); setRepeatCardId(null); }} />
+      )}
+
       {archiveOpen && (
         <ArchiveModal
           archivedCards={archivedCards}
           activeCards={Object.values(cardsByCol).flat()}
           onRestore={restoreArchivedTask}
+          onRepeatChange={changeRepeat}
           onLogWork={logPastWork}
           onEditWork={editLoggedWork}
           onClose={() => setArchiveOpen(false)}

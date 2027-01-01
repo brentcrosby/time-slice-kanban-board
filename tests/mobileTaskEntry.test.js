@@ -1079,3 +1079,65 @@ test("auto-archive can be disabled persistently, catches up on enabling and on r
     assert.equal(stored.archivedCards.length, 2, "startup catches up once without duplicates");
   } finally { Date.now = realNow; }
 });
+
+test("a daily repeat can be set from the task menu, archives at midnight and stays until completed again", async () => {
+  const realNow = Date.now;
+  let now = new Date(2026, 11, 1, 9).getTime();
+  Date.now = () => now;
+  const changeSelect = async (value) => act(async () => {
+    const select = document.querySelector('select[aria-label="Repeat"]');
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  const board = () => JSON.parse(localStorage.getItem("kanban-timer-board:v1"));
+  const refresh = async () => {
+    await act(async () => root.unmount());
+    root = createRoot(document.getElementById("root"));
+    await act(async () => root.render(React.createElement(App)));
+  };
+  const rollover = async (day) => {
+    now = new Date(2026, 11, day, 9).getTime();
+    await act(async () => window.dispatchEvent(new Event("focus")));
+  };
+  try {
+    await add("Read Bible", "todo");
+    await tap(button("Save"));
+    await tap(button("Options for Read Bible"));
+    await tap(button("Repeat task"));
+    await changeSelect("daily");
+    await tap(button("Save"));
+    assert.equal(board().cardsByCol.todo[0].recurrence.frequency, "daily");
+    assert.match(button("Edit repeat schedule").textContent, /Daily/);
+    await rollover(2);
+    assert.equal(board().cardsByCol.todo.length, 1);
+    await tap(button("Options for Read Bible"));
+    await tap(button("Move to"));
+    await tap(button("Move to Done"));
+    assert.equal(board().cardsByCol.todo.length, 0);
+    await rollover(3);
+    assert.equal(board().cardsByCol.done.length, 0);
+    assert.equal(board().archivedCards.length, 1);
+    assert.equal(board().cardsByCol.todo.length, 1);
+    assert.equal(board().cardsByCol.todo[0].title, "Read Bible");
+    assert.notEqual(board().cardsByCol.todo[0].id, board().archivedCards[0].id);
+    await rollover(5);
+    await refresh();
+    assert.equal(board().cardsByCol.todo.length, 1);
+    await tap(button("Options for Read Bible"));
+    await tap(button("Move to"));
+    await tap(button("Move to Done"));
+    await tap(document.querySelector('summary[aria-label="Archive options"]'));
+    await tap(button("Archive completed tasks"));
+    assert.equal(board().cardsByCol.todo.length, 0);
+    await tap(button("View archive"));
+    await tap(button("Repeats (1)"));
+    assert.match(document.querySelector('section[aria-label="Recurring tasks"]').textContent, /Read Bible.*Next:/);
+    await tap(button("Edit repeat for Read Bible"));
+    await changeSelect("");
+    await tap(button("Save"));
+    assert.match(document.querySelector('section[aria-label="Recurring tasks"]').textContent, /No recurring tasks/);
+    await rollover(6);
+    assert.equal(board().cardsByCol.todo.length, 0);
+    assert.equal(board().archivedCards.length, 2);
+  } finally { Date.now = realNow; }
+});

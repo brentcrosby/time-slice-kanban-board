@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { CalendarDays, Flag, Check, Play, Pause, RotateCcw, VolumeX, Timer, ListPlus, Pencil, Trash2 } from "lucide-react";
+import { CalendarDays, Repeat, Flag, Check, Play, Pause, RotateCcw, VolumeX, Timer, ListPlus, Pencil, Trash2 } from "lucide-react";
 import { CardActions } from "./CardActions";
 import { TaskTitleInput } from "./TaskTitleInput";
 import { StopwatchControls } from "./StopwatchControls";
@@ -14,6 +14,7 @@ import { CARD_GROUPS } from "../constants/groups";
 import { TASK_CONTENT_INSET } from "../constants/layout";
 import { formatDueDate, localDateKey } from "../utils/dueDates";
 import { parseTaskTitle } from "../utils/taskTitle";
+import { repeatLabel, nextRepeatAt, formatRepeatDate } from "../utils/recurringTasks";
 
 const adjustColorTone = (hex, factor) => {
   if (typeof hex !== "string" || !hex.startsWith("#")) return hex;
@@ -50,6 +51,7 @@ export function Card({
   onReset,
   onRemove,
   onEdit,
+  onEditRepeat,
   onSetSegments,
   onClearTimer,
   onStartStopwatch,
@@ -535,6 +537,15 @@ export function Card({
               {card.notes}
             </p>
           ) : null}
+          {repeatLabel(card.recurrence) && <button
+            type="button" data-card-controls onClick={onEditRepeat}
+            title="Edit repeat schedule" aria-label="Edit repeat schedule"
+            className="interactive-button mt-1 flex max-w-full items-center gap-1 rounded-md text-left text-sm md:text-xs"
+            style={{ color: cardSubtextColor }}
+          >
+            <Repeat className="h-3.5 w-3.5 shrink-0" />
+            <span>{repeatLabel(card.recurrence)}{colId === "done" && nextRepeatAt(card) != null ? ` · Next ${formatRepeatDate(nextRepeatAt(card))}` : ""}</span>
+          </button>}
           {card.dueDate && <button
             type="button"
             data-card-controls
@@ -570,7 +581,8 @@ export function Card({
           onSetSegments={onSetSegments} onStartStopwatch={onStartStopwatch}
           onAddSubtask={() => setSubtaskComposerOpen(true)} onToggleFlag={onToggleFlag}
           onSelect={() => onSelect?.({ metaKey: true })} onOpenChange={setOptionsOpen}
-          onEdit={onEdit} onRemove={onRemove}
+          onEdit={onEdit}
+          onEditRepeat={onEditRepeat} onRemove={onRemove}
         />
         </div>
       </div>

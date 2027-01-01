@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Flag, ListPlus, MousePointer2, Timer, Pencil, Trash2, ArrowRight, ChevronDown, ArrowUpToLine, ArrowDownToLine } from "lucide-react";
+import { Flag, ListPlus, MousePointer2, Timer, Repeat, Pencil, Trash2, ArrowRight, ChevronDown, ArrowUpToLine, ArrowDownToLine } from "lucide-react";
 import { SegmentLimitEditor } from "./SegmentLimitEditor";
 import { MenuButton } from "./MenuButton";
 
 export function CardActions({
   card, hasTimer, hasStopwatch, palette, color, borderColor, onSetSegments, onStartStopwatch,
-  onAddSubtask, onToggleFlag, onSelect, onOpenChange, onEdit, onRemove,
+  onAddSubtask, onToggleFlag, onSelect, onOpenChange, onEdit, onEditRepeat, onRemove,
   colId, onMove,
 }) {
   const [open, setOpen] = useState(false);
@@ -62,6 +62,7 @@ export function CardActions({
     <MenuButton ref={trigger} onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-haspopup="dialog" title="Task options" aria-label={`Options for ${card.title || "task"}`} color={color} />
     {open && <div data-card-actions role="dialog" aria-label="Task options" className="absolute inset-x-0 z-30 overflow-y-auto rounded-xl border p-1.5 shadow-xl" style={{ [placement.up ? "bottom" : "top"]: placement.offset, maxHeight: placement.maxHeight, backgroundColor: palette.surface, borderColor: palette.border, color: palette.text }}>
       <button className={buttonClass} onClick={act(onEdit)}><Pencil size={16} />Edit task</button>
+      <button className={buttonClass} onClick={act(onEditRepeat)}><Repeat size={16} />{card.recurrence ? "Edit repeat" : "Repeat task"}</button>
       {!card.flagged && <button className={buttonClass} onClick={act(onToggleFlag)}><Flag size={16} />Flag as important</button>}
       {!card.subtasks?.length && <button className={buttonClass} onClick={act(onAddSubtask)}><ListPlus size={16} />Add subtask</button>}
       {!hasStopwatch && !hasTimer && <>
