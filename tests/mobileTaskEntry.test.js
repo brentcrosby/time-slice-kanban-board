@@ -922,7 +922,6 @@ test("daily activity records unfinished overlapping tasks, corrections, deletion
     await tap(button("Options for Research"));
     await tap(button("Move to"));
     await tap(button("Move to Done"));
-    await tap(document.querySelector('summary[aria-label="Archive options"]'));
     await tap(button("Archive completed tasks"));
     await tap(button("View archive"));
     assert.equal(document.querySelector('[data-testid="daily-work-total"]').textContent, "2h 0m");
@@ -960,7 +959,6 @@ test("manually setting a Done task stopwatch logs past work and preserves comple
     });
     await act(async () => document.querySelector('input[aria-label="Edit elapsed time"]').dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
     assert.deepEqual(savedCards()[0].workLog.sessions, [{ clock: "main", start: now - 600000, end: now }]);
-    await tap(document.querySelector('summary[aria-label="Archive options"]'));
     await tap(button("Archive completed tasks"));
     await tap(button("View archive"));
     assert.equal(document.querySelector('[data-testid="daily-work-total"]').textContent, "10m");
@@ -1126,7 +1124,6 @@ test("a daily repeat can be set from the task menu, archives at midnight and sta
     await tap(button("Options for Read Bible"));
     await tap(button("Move to"));
     await tap(button("Move to Done"));
-    await tap(document.querySelector('summary[aria-label="Archive options"]'));
     await tap(button("Archive completed tasks"));
     assert.equal(board().cardsByCol.todo.length, 0);
     await tap(button("View archive"));
@@ -1139,5 +1136,50 @@ test("a daily repeat can be set from the task menu, archives at midnight and sta
     await rollover(6);
     assert.equal(board().cardsByCol.todo.length, 0);
     assert.equal(board().archivedCards.length, 2);
+  } finally { Date.now = realNow; }
+});
+
+test("Done archives with one tap and offers an Undo that restores the whole batch without reverting other edits", async () => {
+  const realNow = Date.now;
+  let now = new Date(2026, 11, 10, 9).getTime();
+  Date.now = () => now;
+  const board = () => JSON.parse(localStorage.getItem("kanban-timer-board:v1"));
+  const doneColumn = () => document.querySelector('[data-column-id="done"]');
+  const archive = () => button("Archive completed tasks", doneColumn());
+  try {
+    assert.equal(archive().disabled, true);
+    assert.equal(doneColumn().querySelector('summary[aria-label="Archive options"]'), null);
+    for (const title of ["Finished first", "Finished second"]) {
+      await add(title, "done");
+      await tap(button("Save"));
+    }
+    await add("Still working", "doing");
+    await tap(button("Save"));
+    const running = cards().find((card) => card.querySelector('[data-card-title]')?.textContent === "Still working");
+    await tap(button("Start stopwatch", running));
+    const initial = board().cardsByCol.done.map((card) => card.id);
+    assert.equal(archive().disabled, false);
+    await tap(archive());
+    assert.deepEqual(board().cardsByCol.done, []);
+    assert.deepEqual(board().archivedCards.map((card) => card.id), initial);
+    assert.equal(archive().disabled, true);
+    assert.match(doneColumn().querySelector('[role="status"]').textContent, /Archived 2 tasks/);
+    // Pausing another clock after archiving is not rolled back by Undo.
+    now += 120_000;
+    await tap(button("Pause stopwatch", running));
+    assert.equal(board().cardsByCol.doing[0].stopwatch.elapsedSec, 120);
+    await tap(button("Undo archive", doneColumn()));
+    assert.deepEqual(board().cardsByCol.done.map((card) => card.id), initial);
+    assert.deepEqual(board().archivedCards, []);
+    assert.equal(board().cardsByCol.doing[0].stopwatch.elapsedSec, 120);
+    assert.equal(board().cardsByCol.doing[0].stopwatch.running, false);
+    assert.equal(button("Undo archive", doneColumn()), undefined);
+    await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, shiftKey: true, bubbles: true })));
+    assert.deepEqual(board().archivedCards.map((card) => card.id), initial);
+    assert.equal(board().cardsByCol.done.length, 0);
+    assert.ok(button("Undo archive", doneColumn()));
+    await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true })));
+    assert.deepEqual(board().cardsByCol.done.map((card) => card.id), initial);
+    assert.deepEqual(board().archivedCards, []);
   } finally { Date.now = realNow; }
 });
