@@ -98,7 +98,7 @@ export const mergeBoards = (local, remote) => {
           copyId = `${card.id}-device-${Math.random().toString(36).slice(2, 8)}`;
         } while (usedIds.has(copyId));
         usedIds.add(copyId);
-        cardsByCol[column].push({ ...card, id: copyId, title: `${card.title || "Untitled"} (device copy)` });
+        cardsByCol[column].push({ ...card, ...(card.recurrence ? { recurrence: null } : {}), id: copyId, title: `${card.title || "Untitled"} (device copy)` });
       }
     }
   }
@@ -114,7 +114,7 @@ export const mergeBoards = (local, remote) => {
         copyId = `${card.id}-device-${Math.random().toString(36).slice(2, 8)}`;
       } while (usedIds.has(copyId));
       usedIds.add(copyId);
-      archivedCards.push({ ...card, id: copyId, title: `${card.title || "Untitled"} (device copy)` });
+      archivedCards.push({ ...card, ...(card.recurrence ? { recurrence: null } : {}), id: copyId, title: `${card.title || "Untitled"} (device copy)` });
     }
   }
 

@@ -14,7 +14,7 @@ export function initializeWorkBoard(state, now = Date.now()) {
 
 export function useWorkTrackedBoard(initialState, autoArchiveDone = false) {
   const [board, replaceBoard] = useState(() => initializeWorkBoard(initialState));
-  useDailyArchive(autoArchiveDone, board.cardsByCol.done, replaceBoard);
+  useDailyArchive(autoArchiveDone, board.cardsByCol.done, board.archivedCards, replaceBoard);
   const setCardsByCol = useCallback((updater) => {
     const now = Date.now();
     replaceBoard((previous) => {

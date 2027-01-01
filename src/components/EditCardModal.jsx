@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Modal } from "./Modal";
+import { RepeatSettings } from "./RepeatSettings";
+import { normalizeRepeat } from "../utils/recurringTasks";
 import { SegmentRowsEditor } from "./SegmentRowsEditor";
 import { MIN_SEGMENT_SEC, MAX_SEGMENT_SEC } from "../constants";
 import { clamp, uid } from "../utils/misc";
@@ -19,6 +21,7 @@ const VALID_GROUP_IDS = CARD_GROUP_OPTIONS.filter((option) => option.value).map(
 
 export function EditCardModal({ card, onClose, onSave, palette }) {
   const [title, setTitle] = useState(card.title);
+  const [recurrence, setRecurrence] = useState(() => normalizeRepeat(card.recurrence));
   const [notes, setNotes] = useState(card.notes || "");
   const [dueDate, setDueDate] = useState(card.dueDate || "");
   const [dueTime, setDueTime] = useState(card.dueTimeExplicit ? card.dueTime || "" : "");
@@ -84,7 +87,7 @@ export function EditCardModal({ card, onClose, onSave, palette }) {
   };
 
   const submit = () => {
-    if (!title.trim()) return;
+    if (!title.trim() || (recurrence && !normalizeRepeat(recurrence))) return;
     let durations = [];
 
     if (timingMode === "segments") {
@@ -142,6 +145,7 @@ export function EditCardModal({ card, onClose, onSave, palette }) {
     onSave({
       title: cleanTitle,
       notes,
+      recurrence: normalizeRepeat(recurrence),
       dueDate: resolvedDueDate,
       dueTime: resolvedDueDate ? resolvedDueTime : null,
       dueTimeExplicit: Boolean(resolvedDueDate && resolvedDueTimeExplicit),
@@ -230,6 +234,7 @@ export function EditCardModal({ card, onClose, onSave, palette }) {
           </label>
           <p className="text-xs sm:col-span-2" style={{ color: palette.subtext }}>No time means due by 11:59 PM. Clear the date to remove it.</p>
         </div>
+        <RepeatSettings value={recurrence} onChange={setRecurrence} card={card} palette={palette} />
         <div>
           <label className="block text-sm font-medium md:text-xs" style={{ color: palette.subtext }}>
             Timing
@@ -319,7 +324,7 @@ export function EditCardModal({ card, onClose, onSave, palette }) {
           </button>
           <button
             onClick={submit}
-            disabled={!title.trim()}
+            disabled={!title.trim() || Boolean(recurrence && !normalizeRepeat(recurrence))}
             className="interactive-button rounded-xl px-3 py-2 text-sm font-medium disabled:opacity-50"
             style={{ backgroundColor: palette.text, color: palette.bg }}
           >

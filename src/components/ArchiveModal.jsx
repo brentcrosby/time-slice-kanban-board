@@ -1,5 +1,7 @@
 import React, { useState } from "react";
 import { DailyActivity } from "./DailyActivity";
+import { RecurringTasks } from "./RecurringTasks";
+import { normalizeRepeat } from "../utils/recurringTasks";
 import { ArchiveRestore, CheckSquare, Clock3, RotateCcw, Flag } from "lucide-react";
 import { Modal } from "./Modal";
 import { CARD_GROUPS } from "../constants/groups";
@@ -90,20 +92,21 @@ function ArchivedTask({ card, onRestore, palette, isDark }) {
   );
 }
 
-export function ArchiveModal({ archivedCards, activeCards = [], onRestore, onLogWork, onEditWork, onClose, palette, isDark }) {
+export function ArchiveModal({ archivedCards, activeCards = [], onRestore, onRepeatChange, onLogWork, onEditWork, onClose, palette, isDark }) {
   const [view, setView] = useState("activity");
   const completedCards = archivedCards.filter((card) => !card.activityOnly);
   const archiveGroups = groupArchivedCardsByDay(completedCards);
+  const repeating = [...activeCards, ...completedCards].filter((card) => normalizeRepeat(card.recurrence));
   return (
     <Modal title="Archive & activity" onClose={onClose} palette={palette}>
       <div className="mb-4 flex gap-2" aria-label="Archive view">
-        {[['activity', 'Daily activity'], ['completed', `Completed tasks (${completedCards.length})`]].map(([id, label]) => (
+        {[['activity', 'Daily activity'], ['completed', `Completed tasks (${completedCards.length})`], ['repeats', `Repeats (${repeating.length})`]].map(([id, label]) => (
           <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}
             className="interactive-button flex-1 rounded-lg border px-2 py-2 text-sm"
             style={{ borderColor: view === id ? palette.subtext : palette.border, backgroundColor: view === id ? palette.card : 'transparent', color: palette.text, fontWeight: view === id ? 600 : 400 }}>{label}</button>
         ))}
       </div>
-      {view === "activity" ? <DailyActivity cards={[...activeCards, ...archivedCards]} palette={palette} onLogWork={onLogWork} onEditWork={onEditWork} /> : completedCards.length ? (
+      {view === "activity" ? <DailyActivity cards={[...activeCards, ...archivedCards]} palette={palette} onLogWork={onLogWork} onEditWork={onEditWork} /> : view === "repeats" ? <RecurringTasks cards={repeating} onChange={onRepeatChange} palette={palette} /> : completedCards.length ? (
         <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1">
           {archiveGroups.map((group) => (
             <section key={group.key} aria-label={`${group.label}: ${group.cards.length} ${group.cards.length === 1 ? "task" : "tasks"} completed, ${formatStopwatch(group.loggedSeconds)} total task time`}>
