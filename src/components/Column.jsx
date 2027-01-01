@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { secsToHHMM } from "../utils/time";
 import { CARD_GROUP_ORDER, CARD_GROUPS } from "../constants/groups";
 import { summarizeGroupTasks } from "../utils/groupChips";
-import { Archive, MoreHorizontal, Plus } from "lucide-react";
+import { Archive, Plus } from "lucide-react";
 import { AddTaskButton } from "./AddTaskButton";
 import { ColumnChip } from "./ColumnChip";
 
@@ -15,25 +15,18 @@ export function Column({
   onAddCardAtTop,
   onClearColumn,
   onArchiveCompleted,
+  canArchiveCompleted,
+  archiveUndoCount = 0,
+  onUndoArchive,
   renderCard,
   palette,
   isDark = false,
 }) {
   const [dropIndex, setDropIndex] = useState(null);
   const chipsRef = useRef(null);
-  const archiveMenuRef = useRef(null);
   const [chipFadeState, setChipFadeState] = useState({ canScroll: false, atStart: true, atEnd: true });
   const cardCount = totalCount != null ? totalCount : cards.length;
   const hasCards = cardCount > 0;
-
-  useEffect(() => {
-    const handlePointerDown = (event) => {
-      const menu = archiveMenuRef.current;
-      if (menu?.open && !menu.contains(event.target)) menu.open = false;
-    };
-    document.addEventListener("pointerdown", handlePointerDown);
-    return () => document.removeEventListener("pointerdown", handlePointerDown);
-  }, []);
 
   const findInsertIndex = (event) => {
     const list = event.currentTarget.querySelector("[data-list]");
@@ -204,34 +197,17 @@ export function Column({
         {typeof onClearColumn === "function" ? (
           <div className="ml-auto flex shrink-0 items-center gap-1">
             {column.id === "done" ? (
-              <details ref={archiveMenuRef} className="relative">
-                <summary
-                  className="interactive-button flex cursor-pointer list-none items-center justify-center rounded-lg border px-3 py-1.5 text-sm md:px-2 md:py-1 md:text-xs"
-                  style={{ borderColor: palette.border, color: palette.subtext, backgroundColor: palette.surface }}
-                  title="Archive options"
-                  aria-label="Archive options"
-                >
-                  <MoreHorizontal className="h-4 w-4" />
-                </summary>
-                <div
-                  className="absolute right-0 top-full z-20 mt-2 w-56 rounded-xl border p-1.5 shadow-lg"
-                  style={{ backgroundColor: palette.surface, borderColor: palette.border }}
-                >
-                  <button
-                    type="button"
-                    disabled={!hasCards}
-                    onClick={(event) => {
-                      event.currentTarget.closest("details").open = false;
-                      onArchiveCompleted?.();
-                    }}
-                    className="interactive-button flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm disabled:cursor-not-allowed disabled:opacity-40"
-                    style={{ color: hasCards ? palette.text : palette.subtext }}
-                  >
-                    <Archive className="h-4 w-4 shrink-0" />
-                    <span>Archive completed tasks</span>
-                  </button>
-                </div>
-              </details>
+              <button
+                type="button"
+                disabled={!canArchiveCompleted}
+                onClick={onArchiveCompleted}
+                className="interactive-button flex shrink-0 items-center justify-center rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 md:px-2 md:py-1 md:text-xs"
+                style={{ borderColor: palette.border, color: palette.subtext, backgroundColor: palette.surface }}
+                title="Archive completed tasks"
+                aria-label="Archive completed tasks"
+              >
+                <span className="flex h-5 items-center md:h-4"><Archive className="h-4 w-4" /></span>
+              </button>
             ) : null}
             <button
               type="button"
@@ -260,6 +236,15 @@ export function Column({
           </div>
         ) : null}
       </header>
+      {column.id === "done" && archiveUndoCount > 0 && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-sm"
+          style={{ backgroundColor: palette.card, borderColor: palette.border, color: palette.text }}>
+          <span role="status" aria-live="polite">Archived {archiveUndoCount} {archiveUndoCount === 1 ? "task" : "tasks"}</span>
+          <button type="button" onClick={onUndoArchive} aria-label="Undo archive"
+            className="interactive-button shrink-0 rounded-lg border px-3 py-2 text-sm font-medium"
+            style={{ borderColor: palette.border, color: palette.text }}>Undo</button>
+        </div>
+      )}
       <div data-list className="flex flex-col gap-3 empty:hidden">
         {cards.map((card, index) => (
           <React.Fragment key={card.id}>

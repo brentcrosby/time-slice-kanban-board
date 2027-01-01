@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { archiveDoneBeforeToday, nextLocalMidnight } from "../src/utils/dailyArchive.js";
+import { archiveDoneBeforeToday, archiveDoneNow, nextLocalMidnight, undoManualArchive } from "../src/utils/dailyArchive.js";
 import { archivedTaskLoggedSeconds, groupArchivedCardsByDay } from "../src/utils/archiveGroups.js";
 
 const date = (day, hour = 0, minute = 0) => new Date(2026, 9, day, hour, minute).getTime();
@@ -66,4 +66,26 @@ test("local midnight follows 23- and 25-hour daylight saving days", () => {
       assert.equal(new Date(nextLocalMidnight(start)).getHours(), 0);
     }
   } finally { if (previous === undefined) delete process.env.TZ; else process.env.TZ = previous; }
+});
+
+test("manual archive undo restores only the batch, even after midnight, and keeps completed work", () => {
+  const completed = { ...task("completed", date(15, 18)),
+    stopwatch: { elapsedSec: 900, running: false },
+    recurrence: { frequency: "weekly", interval: 1, seriesId: "series", occurrence: 0 },
+    workLog: { since: date(15, 17), sessions: [{ clock: "main", start: date(15, 17), end: date(15, 17, 15) }] } };
+  const earlier = { ...task("earlier", date(14)), archivedAt: date(15) };
+  const draft = { id: "draft", title: "", isDraft: true };
+  const original = { ...board([completed, draft]), archivedCards: [earlier] };
+  const action = { ids: ["completed", "draft"], archivedAt: date(15, 23, 59) };
+  const archived = archiveDoneNow(original, action);
+  assert.deepEqual(archived.cardsByCol.done, [draft]);
+  assert.deepEqual(archived.archivedCards.map((card) => card.id), ["completed", "earlier"]);
+  const laterDone = task("later", date(16, 9));
+  const later = { ...archived, cardsByCol: { ...archived.cardsByCol, done: [laterDone, draft] } };
+  const restored = undoManualArchive(later, action, date(16, 10));
+  assert.deepEqual(restored.cardsByCol.done.map((card) => card.id), ["completed", "later", "draft"]);
+  assert.deepEqual(restored.archivedCards, [earlier]);
+  assert.deepEqual(restored.cardsByCol.done[0], { ...archived.archivedCards[0], archivedAt: null, doneSince: date(16, 10) });
+  assert.equal(archiveDoneBeforeToday(restored, date(16, 11)), restored, "undo survives the daily archive check");
+  assert.equal(undoManualArchive(restored, action, date(16, 11)), restored);
 });

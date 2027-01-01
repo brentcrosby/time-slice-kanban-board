@@ -17,6 +17,7 @@ import { addWorkSession, createLoggedTask, editWorkSession, matchesWorkSession, 
 import { loadAutoArchiveDone, saveAutoArchiveDone } from "./utils/storage";
 import { useNowTicker } from "./hooks/useNowTicker";
 import { setTaskRepeat } from "./utils/recurringTasks";
+import { archiveDoneNow, archivedBatchCards, isArchivableTask, undoManualArchive } from "./utils/dailyArchive";
 import { clamp, uid } from "./utils/misc";
 import {
   coerceSegmentDurations,
@@ -172,17 +173,27 @@ export default function KanbanTimerBoard() {
   const undo = useCallback(() => {
     if (!historyRef.current.length) return;
     const snapshot = historyRef.current.pop();
-    futureRef.current.push(cloneBoardState({ cardsByCol, archivedCards }));
+    futureRef.current.push(snapshot.archiveAction ? snapshot : cloneBoardState({ cardsByCol, archivedCards }));
     if (futureRef.current.length > HISTORY_LIMIT) futureRef.current.shift();
-    restoreSnapshot(snapshot);
+    if (snapshot.archiveAction) {
+      const now = Date.now();
+      replaceBoard((board) => undoManualArchive(board, snapshot.archiveAction, now));
+    } else restoreSnapshot(snapshot);
   }, [cardsByCol, archivedCards]);
 
   const redo = useCallback(() => {
     if (!futureRef.current.length) return;
     const snapshot = futureRef.current.pop();
-    historyRef.current.push(cloneBoardState({ cardsByCol, archivedCards }));
+    if (snapshot.archiveAction) {
+      const archiveAction = { ...snapshot.archiveAction, archivedAt: Date.now() };
+      historyRef.current.push({ archiveAction });
+      replaceBoard((board) => archiveDoneNow(board, archiveAction));
+      removeChimeSources(archiveAction.ids);
+    } else {
+      historyRef.current.push(cloneBoardState({ cardsByCol, archivedCards }));
+      restoreSnapshot(snapshot);
+    }
     if (historyRef.current.length > HISTORY_LIMIT) historyRef.current.shift();
-    restoreSnapshot(snapshot);
   }, [cardsByCol, archivedCards]);
 
   useEffect(() => {
@@ -843,20 +854,18 @@ export default function KanbanTimerBoard() {
   };
 
   const archiveCompletedTasks = () => {
-    const completed = cardsByCol.done || [];
+    const completed = cardsByCol.done.filter(isArchivableTask);
     if (!completed.length) return;
-    historyRef.current.push(cloneBoardState({ cardsByCol, archivedCards }));
+    const archiveAction = { ids: completed.map((card) => card.id), archivedAt: Date.now() };
+    historyRef.current.push({ archiveAction });
     if (historyRef.current.length > HISTORY_LIMIT) historyRef.current.shift();
     futureRef.current = [];
-    const now = Date.now();
-    replaceBoard((board) => {
-      const completed = board.cardsByCol.done.filter((card) => !card.isDraft && card.title?.trim());
-      const ids = new Set(completed.map((card) => card.id));
-      return { ...board, cardsByCol: { ...board.cardsByCol, done: board.cardsByCol.done.filter((card) => !ids.has(card.id)) },
-        archivedCards: [...completed.map((card) => ({ ...pauseTask(card, now), archivedAt: now })), ...board.archivedCards.filter((card) => !ids.has(card.id))] };
-    });
-    removeChimeSources(completed.map((card) => card.id));
+    replaceBoard((board) => archiveDoneNow(board, archiveAction));
+    removeChimeSources(archiveAction.ids);
   };
+
+  const latestArchiveAction = historyRef.current.at(-1)?.archiveAction;
+  const archiveUndoCount = latestArchiveAction ? archivedBatchCards({ cardsByCol, archivedCards }, latestArchiveAction).length : 0;
 
   const restoreArchivedTask = (cardId) => {
     const card = archivedCards.find((item) => item.id === cardId);
@@ -1301,6 +1310,9 @@ export default function KanbanTimerBoard() {
                 onAddCardAtTop={() => flushSync(() => startDraftCard(col.id, null, "top"))}
                 onClearColumn={() => setConfirmColumnClear({ colId: col.id, name: col.name })}
                 onArchiveCompleted={archiveCompletedTasks}
+                canArchiveCompleted={col.id === "done" && cardsByCol.done.some(isArchivableTask)}
+                archiveUndoCount={col.id === "done" ? archiveUndoCount : 0}
+                onUndoArchive={undo}
                 renderCard={(card, index) => (
                   <Card
                     key={card.id}
